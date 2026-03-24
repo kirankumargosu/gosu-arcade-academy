@@ -1,0 +1,277 @@
+SCIENCE_SYLLABUS = {
+    "Forces": {
+        "subject": "Physics",
+        "emoji": "⚡",
+        "parts": {
+            "Part 1": [
+                "Understanding speed",
+                "Describing journeys with distance-time graphs",
+                "Exploring journeys with distance-time graphs",
+                "Investigating the motion of a car on a ramp",
+                "Understanding relative motion",
+                "Understanding forces",
+                "Understanding gravitational force",
+                "Understanding weight and mass",
+                "Understanding gravity",
+            ],
+            "Part 2": [
+                "Analysing equilibrium",
+                "What a drag!",
+                "Understanding stretch and compression",
+                "Investigating Hooke's law",
+                "Exploring pressure on a solid surface",
+                "Exploring pressure in a fluid",
+                "Calculating pressure",
+                "Explaining sinking and floating",
+            ],
+        },
+    },
+    "Electromagnets": {
+        "subject": "Physics",
+        "emoji": "🔌",
+        "parts": {
+            "Part 1": [
+                "Describing electric circuits",
+                "Understanding energy in circuits",
+                "Explaining resistance",
+                "Describing series and parallel circuits",
+                "Comparing series and parallel circuits",
+                "Investigating static charge",
+                "Explaining static charge",
+                "Understanding electric fields",
+            ],
+            "Part 2": [
+                "Forces and fields",
+                "Using ideas about fields",
+                "Investigating electromagnetism",
+                "Using electromagnets",
+                "Investigating strength of electromagnets",
+            ],
+        },
+    },
+    "Energy": {
+        "subject": "Physics",
+        "emoji": "💡",
+        "parts": {
+            "Part 1": [
+                "Understanding energy transfer by heating and food",
+                "Comparing rates of energy transfer",
+                "Looking at the cost of energy use in the home",
+                "Getting the electricity we need",
+                "Using electricity responsibly",
+                "Energy stores and transfers",
+                "Exploring energy transfers",
+                "Understanding potential energy and kinetic energy",
+                "Understanding elastic energy",
+            ],
+            "Part 2": [
+                "Doing work",
+                "Making work easier",
+                "Explaining thermal energy",
+                "Heating",
+                "How to stop energy from travelling",
+                "Energy and temperature",
+            ],
+        },
+    },
+    "Waves": {
+        "subject": "Physics",
+        "emoji": "🌊",
+        "parts": {
+            "Part 1": [
+                "Exploring sound",
+                "Describing sound",
+                "Hearing sounds",
+                "Understanding how sound travels through materials",
+                "Learning about reflection and absorption of sound",
+                "Exploring properties of light",
+                "Exploring reflection",
+                "Exploring refraction",
+                "Seeing clearly",
+                "Exploring coloured light",
+            ],
+            "Part 2": [
+                "Exploring sound",
+                "Sound systems",
+                "Exploring light",
+                "Comparing transverse and longitudinal waves",
+                "Exploring waves",
+            ],
+        },
+    },
+    "Matter": {
+        "subject": "Chemistry",
+        "emoji": "⚗️",
+        "parts": {
+            "Part 1": [
+                "Using particles to explain matter",
+                "Understanding solids",
+                "Understanding liquids and gases",
+                "Exploring diffusion",
+                "Explaining changes of state",
+                "Separating mixtures",
+                "Exploring solutions",
+                "Understanding distillation",
+                "Exploring chromatography",
+            ],
+            "Part 2": [
+                "Looking at the periodic table of elements",
+                "Exploring metals in the periodic table",
+                "Exploring non-metals in the periodic table",
+                "Analysing wider patterns within the periodic table",
+                "Combining elements",
+                "Comparing elements and compounds",
+                "Exploring polymers",
+                "Exploring ceramics and composites",
+            ],
+        },
+    },
+    "Reactions": {
+        "subject": "Chemistry",
+        "emoji": "🧪",
+        "parts": {
+            "Part 1": [
+                "Using metals and non-metals",
+                "Exploring the reactions of metals with acids",
+                "Understanding displacement reactions",
+                "Understanding oxidation reactions",
+                "Exploring acids",
+                "Exploring alkalis",
+                "Using indicators",
+                "Exploring neutralisation",
+                "Investigating neutralisation",
+            ],
+            "Part 2": [
+                "Understanding exothermic reactions",
+                "Understanding endothermic reactions",
+                "Comparing endothermic and exothermic changes",
+                "Investigating endothermic and exothermic reactions",
+                "Explaining the use of catalysts",
+                "Exploring combustion",
+                "Exploring the use of fuels",
+                "Understanding thermal decomposition",
+                "Explaining changes",
+            ],
+        },
+    },
+    "Earth": {
+        "subject": "Chemistry",
+        "emoji": "🌍",
+        "parts": {
+            "Part 1": [
+                "Understanding the structure of the Earth",
+                "Exploring igneous rocks",
+                "Exploring sedimentary rocks",
+                "Exploring metamorphic rocks",
+                "Understanding the rock cycle",
+                "Describing stars and galaxies",
+                "Explaining the effects of the Earth's rotation",
+                "Exploring our neighbours in the Universe",
+                "Using models in science",
+            ],
+            "Part 2": [
+                "Understanding our atmosphere",
+                "Understanding how carbon is recycled",
+                "Exploring how humans affect the carbon cycle",
+                "Understanding global warming",
+                "Exploring damage to the Earth's resources",
+                "Considering the importance of recycling",
+                "How to extract metals",
+            ],
+        },
+    },
+    "Organisms": {
+        "subject": "Biology",
+        "emoji": "🧬",
+        "parts": {
+            "Part 1": [
+                "Exploring the human skeleton",
+                "Understanding the role of joints and muscles",
+                "Examining interacting muscles",
+                "Exploring problems with the skeletal system",
+                "Understanding organisation of organisms",
+                "Describing animal and plant cells",
+                "Understanding adaptations of cells",
+                "Exploring cells",
+                "Understanding unicellular organisms",
+            ],
+            "Part 2": [
+                "Understanding how we breathe",
+                "Measuring breathing",
+                "Explaining gas exchange in humans",
+                "Exploring the effects of disease and lifestyle",
+                "Exploring a healthy diet",
+                "Understanding the effects of an unbalanced diet",
+                "Understanding the human digestive system",
+                "Understanding the roles of the digestive organs",
+            ],
+        },
+    },
+    "Ecosystems": {
+        "subject": "Biology",
+        "emoji": "🌿",
+        "parts": {
+            "Part 1": [
+                "Understanding food webs",
+                "Understanding the effects of toxins in the environment",
+                "Exploring the importance of insects",
+                "Exploring ecological balance",
+                "Exploring flowering plants",
+                "Exploring fertilisation",
+                "Understanding how seeds are dispersed",
+                "Understanding how fruits disperse seeds",
+            ],
+            "Part 2": [
+                "Exploring respiration in sport",
+                "Understanding anaerobic respiration",
+                "Investigating fermentation",
+                "Comparing aerobic and anaerobic respiration",
+                "Exploring how plants make food",
+                "Looking at leaves",
+                "Exploring the movement of water and minerals in plants",
+                "Investigating the importance of minerals to plants",
+                "Investigating photosynthesis",
+            ],
+        },
+    },
+    "Genes": {
+        "subject": "Biology",
+        "emoji": "🔬",
+        "parts": {
+            "Part 1": [
+                "Looking at variation",
+                "Exploring causes of variation",
+                "Considering the importance of variation",
+                "Understanding the female reproductive system and fertility",
+                "Understanding the male reproductive system and fertilisation",
+                "Learning how a foetus develops",
+                "Understanding factors affecting a developing foetus",
+                "Communicating ideas about smoking in pregnancy",
+            ],
+            "Part 2": [
+                "Explaining natural selection",
+                "Understanding the importance of biodiversity",
+                "Explaining extinction",
+                "Understanding the nature of genetic material",
+                "Exploring the role of chromosomes",
+                "Understanding variation",
+                "Modelling inheritance",
+            ],
+        },
+    },
+}
+
+# Ordered weekly schedule: all Part 1s first, then all Part 2s
+TOPICS_ORDER = list(SCIENCE_SYLLABUS.keys())  # 10 topics
+
+WEEKLY_SCHEDULE = []
+for part in ["Part 1", "Part 2"]:
+    for topic in TOPICS_ORDER:
+        WEEKLY_SCHEDULE.append({"topic": topic, "part": part})
+# 20 weeks total
+
+SUBJECT_COLORS = {
+    "Physics":   "#00f5ff",
+    "Chemistry": "#ff8c00",
+    "Biology":   "#39ff14",
+}
