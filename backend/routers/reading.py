@@ -3,7 +3,7 @@ from pydantic import BaseModel
 from database import get_connection
 from services.llm import call_llm_json
 from services.gamification import award_xp, log_activity
-from services.auth import require_user
+from services.auth import require_subject
 import json
 
 router = APIRouter()
@@ -16,9 +16,10 @@ class SubmitRequest(BaseModel):
     answers:    dict
 
 @router.post("/start")
-async def start_reading(req: StartRequest, current_user: dict = Depends(require_user)):
+async def start_reading(req: StartRequest, current_user: dict = Depends(require_subject("english"))):
     data = await call_llm_json(
-        system="""You are a friendly English tutor for a UK Year 8 student (age 12-13).
+        system=f"""You are a friendly English tutor for a UK Year {current_user['school_year']} student.
+Make the passage vocabulary, sentence structure and questions appropriate for this year.
 Generate a reading comprehension exercise. Return ONLY valid JSON, no markdown fences.
 Schema:
 {
@@ -43,7 +44,7 @@ Schema:
     return {"session_id": session_id, "passage": data["passage"], "questions": data["questions"]}
 
 @router.post("/submit")
-async def submit_reading(req: SubmitRequest, current_user: dict = Depends(require_user)):
+async def submit_reading(req: SubmitRequest, current_user: dict = Depends(require_subject("english"))):
     user_id = current_user["id"]
     conn    = get_connection()
     row     = conn.execute(
@@ -59,7 +60,8 @@ async def submit_reading(req: SubmitRequest, current_user: dict = Depends(requir
         for q in questions
     )
     data = await call_llm_json(
-        system="""You are a warm, encouraging English tutor for a UK Year 8 student.
+        system=f"""You are a warm, encouraging English tutor for a UK Year {current_user['school_year']} student.
+Evaluate answers using expectations appropriate for this year.
 Evaluate the answers. Return ONLY valid JSON:
 {
   "score": <integer 0-4>,

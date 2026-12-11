@@ -12,6 +12,17 @@ export interface Progress {
   streak_status: 'today' | 'yesterday' | 'at_risk' | 'lost' | 'new'
 }
 
+export interface StudentProfile {
+  id: number
+  username: string
+  role: 'admin' | 'user' | 'parent' | 'guest'
+  school_year: number
+  created_at: string
+  last_login: string | null
+}
+
+export type Subject = 'english' | 'maths' | 'science'
+
 export interface BadgeDef {
   id: string
   icon: string

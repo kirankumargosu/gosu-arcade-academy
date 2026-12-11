@@ -14,6 +14,8 @@ interface ScheduleData {
   is_override:      boolean
   all_options:      ScheduleOption[]
   week:             number
+  school_year:      number
+  curriculum_stage: string
 }
 
 const SUBJECT_COLORS: Record<string, string> = {
@@ -28,16 +30,18 @@ export default function ScienceScheduleTab() {
   const [saving,  setSaving]  = useState(false)
   const [selTopic, setSelTopic] = useState('')
   const [selPart,  setSelPart]  = useState('Part 1')
+  const [schoolYear, setSchoolYear] = useState(8)
   const [error,    setError]    = useState('')
   const [success,  setSuccess]  = useState('')
 
-  useEffect(() => { fetchSchedule() }, [])
+  useEffect(() => { fetchSchedule(8) }, [])
 
-  async function fetchSchedule() {
+  async function fetchSchedule(year = schoolYear) {
     setLoading(true)
     try {
-      const res = await axios.get('/api/science/admin/schedule')
+      const res = await axios.get('/api/science/admin/schedule', { params: { school_year: year } })
       setData(res.data)
+      setSchoolYear(res.data.school_year)
       setSelTopic(res.data.current_override?.topic || res.data.auto.topic)
       setSelPart(res.data.current_override?.part   || res.data.auto.part)
     } catch { setError('Failed to load schedule') }
@@ -52,7 +56,7 @@ export default function ScienceScheduleTab() {
   async function saveOverride() {
     setSaving(true)
     try {
-      await axios.post('/api/science/admin/schedule', { topic: selTopic, part: selPart })
+      await axios.post('/api/science/admin/schedule', { topic: selTopic, part: selPart, school_year: schoolYear })
       await fetchSchedule()
       flash(`Science topic set to "${selTopic} ${selPart}"`)
     } catch (e: any) {
@@ -63,7 +67,7 @@ export default function ScienceScheduleTab() {
   async function resetToAuto() {
     setSaving(true)
     try {
-      await axios.post('/api/science/admin/schedule', { topic: null, part: null })
+      await axios.post('/api/science/admin/schedule', { topic: null, part: null, school_year: schoolYear })
       await fetchSchedule()
       flash('Science topic reset to auto-rotation')
     } catch { flash('Failed to reset', true) }
@@ -87,6 +91,26 @@ export default function ScienceScheduleTab() {
       <div style={{ fontFamily: '"Press Start 2P"', fontSize: 9, color: '#00f5ff', marginBottom: 16 }}>
         🔬 SCIENCE WEEKLY SCHEDULE
       </div>
+
+      <label style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#8888aa', fontFamily: '"Exo 2"', fontSize: 13, marginBottom: 16 }}>
+        Schedule for
+        <select
+          className="arcade-input"
+          value={schoolYear}
+          disabled={saving}
+          onChange={event => {
+            const year = Number(event.target.value)
+            setSchoolYear(year)
+            fetchSchedule(year)
+          }}
+          style={{ width: 'auto' }}
+        >
+          {Array.from({ length: 13 }, (_, index) => index + 1).map(year => (
+            <option key={year} value={year}>Year {year}</option>
+          ))}
+        </select>
+        <span>{data.curriculum_stage}</span>
+      </label>
 
       {error   && <div style={{ background:'#ff2d7811', border:'1px solid #ff2d7844', borderRadius:8, padding:'0.6rem 1rem', color:'#ff2d78', fontFamily:'"Exo 2"', fontSize:13, marginBottom:'1rem' }}>⚠️ {error}</div>}
       {success && <div style={{ background:'#39ff1411', border:'1px solid #39ff1444', borderRadius:8, padding:'0.6rem 1rem', color:'#39ff14', fontFamily:'"Exo 2"', fontSize:13, marginBottom:'1rem' }}>✅ {success}</div>}
@@ -133,11 +157,11 @@ export default function ScienceScheduleTab() {
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
                 {topics.map(topic => (
-                  ['Part 1', 'Part 2'].map(part => {
-                    const sel = selTopic === topic && selPart === part
+                  options.filter(option => option.topic === topic).map(option => {
+                    const sel = selTopic === topic && selPart === option.part
                     return (
-                      <button key={`${topic}-${part}`}
-                        onClick={() => { setSelTopic(topic); setSelPart(part) }}
+                      <button key={`${topic}-${option.part}`}
+                        onClick={() => { setSelTopic(topic); setSelPart(option.part) }}
                         style={{
                           background: sel ? `${sc}22` : '#0a0a1a',
                           border: `1px solid ${sel ? sc : '#1e1e4a'}`,
@@ -146,7 +170,7 @@ export default function ScienceScheduleTab() {
                           cursor: 'pointer', fontFamily: '"Exo 2"', fontSize: 13,
                           textAlign: 'left', transition: 'all 0.15s',
                         }}>
-                        {sel ? '✓ ' : ''}{topic} — {part}
+                        {sel ? '✓ ' : ''}{topic} — {option.part}
                       </button>
                     )
                   })
@@ -172,7 +196,7 @@ export default function ScienceScheduleTab() {
       {/* Auto schedule preview */}
       <div style={{ marginTop: '2rem', paddingTop: '1.5rem', borderTop: '1px solid #1e1e4a' }}>
         <div style={{ fontFamily: '"Press Start 2P"', fontSize: 8, color: '#3a3a6a', marginBottom: 12 }}>
-          AUTO-ROTATION SCHEDULE (20 WEEKS)
+          AUTO-ROTATION SCHEDULE ({data.all_options.length} PARTS)
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 300, overflowY: 'auto' }}>
           {data.all_options.map((o, i) => {

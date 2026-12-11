@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from database import get_connection
-from services.auth import get_current_user, require_admin, require_parent
+from services.auth import AVAILABLE_SUBJECTS, get_user_subjects, require_admin, require_parent
 from services.gamification import (
     level_from_xp, xp_in_current_level, xp_for_level,
     get_level_title, ALL_BADGES, check_streak_status
@@ -15,6 +15,12 @@ router = APIRouter()
 class LinkRequest(BaseModel):
     parent_id: int
     child_id:  int
+
+class SubjectPreferencesRequest(BaseModel):
+    subjects: list[str]
+
+class SchoolYearRequest(BaseModel):
+    school_year: int = Field(ge=1, le=13)
 
 @router.post("/link")
 def link_parent(body: LinkRequest, admin=Depends(require_admin)):
@@ -91,13 +97,15 @@ def _get_child_ids(parent_id: int) -> list[int]:
 def _build_child_progress(child_id: int) -> dict:
     conn = get_connection()
     p    = conn.execute("SELECT * FROM progress WHERE user_id=?", (child_id,)).fetchone()
-    user = conn.execute("SELECT username, role FROM users WHERE id=?", (child_id,)).fetchone()
+    user = conn.execute("SELECT username, role, school_year FROM users WHERE id=?", (child_id,)).fetchone()
     conn.close()
 
     if not p:
         return {
             "user_id": child_id,
             "username": dict(user)["username"] if user else "Unknown",
+            "school_year": dict(user)["school_year"] if user else 8,
+            "subjects": get_user_subjects(child_id),
             "xp":0,"level":1,"level_title":"Newcomer","streak":0,"coins":0,
             "last_date":None,"badges":[],"badge_count":0,
             "xp_in_level":0,"xp_needed":150,"all_badges":ALL_BADGES,"streak_status":"new"
@@ -109,6 +117,8 @@ def _build_child_progress(child_id: int) -> dict:
     return {
         "user_id":       child_id,
         "username":      dict(user)["username"] if user else "Unknown",
+        "school_year":   user["school_year"],
+        "subjects":      get_user_subjects(child_id),
         "xp":            xp,
         "level":         lvl,
         "level_title":   get_level_title(lvl),
@@ -143,6 +153,49 @@ def specific_child_progress(child_id: int, current_user: dict = Depends(require_
     if child_id not in child_ids:
         raise HTTPException(403, "Not your child")
     return _build_child_progress(child_id)
+
+@router.put("/child/{child_id}/school-year")
+def update_child_school_year(
+    child_id: int,
+    body: SchoolYearRequest,
+    current_user: dict = Depends(require_parent),
+):
+    child_ids = _get_child_ids(current_user["id"])
+    if child_id not in child_ids:
+        raise HTTPException(403, "Not your child")
+
+    conn = get_connection()
+    conn.execute(
+        "UPDATE users SET school_year=? WHERE id=?",
+        (body.school_year, child_id),
+    )
+    conn.commit()
+    conn.close()
+    return {"school_year": body.school_year}
+
+@router.put("/child/{child_id}/subjects")
+def update_child_subjects(
+    child_id: int,
+    body: SubjectPreferencesRequest,
+    current_user: dict = Depends(require_parent),
+):
+    child_ids = _get_child_ids(current_user["id"])
+    if child_id not in child_ids:
+        raise HTTPException(403, "Not your child")
+    if len(body.subjects) != len(set(body.subjects)) or any(
+        subject not in AVAILABLE_SUBJECTS for subject in body.subjects
+    ):
+        raise HTTPException(400, f"Subjects must be unique values from {', '.join(AVAILABLE_SUBJECTS)}")
+
+    conn = get_connection()
+    conn.execute(
+        "INSERT INTO child_subject_preferences (user_id, subjects) VALUES (?,?) "
+        "ON CONFLICT(user_id) DO UPDATE SET subjects=excluded.subjects, updated_at=datetime('now')",
+        (child_id, json.dumps(body.subjects)),
+    )
+    conn.commit()
+    conn.close()
+    return {"subjects": body.subjects}
 
 @router.get("/child/history")
 def child_history(current_user: dict = Depends(require_parent)):

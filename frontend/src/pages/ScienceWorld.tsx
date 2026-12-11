@@ -116,6 +116,9 @@ export default function ScienceWorld() {
         <div style={{ fontFamily: '"Rajdhani"', color: '#8888aa', fontSize: 18 }}>
           This week: <span style={{ color, fontWeight: 700 }}>{weekly.topic} — {weekly.part}</span>
         </div>
+       <div style={{ fontFamily: '"Exo 2"', color: '#5a5a8a', fontSize: 12, marginTop: 4 }}>
+         UK Year {weekly.school_year} · {weekly.curriculum_stage} science
+       </div>
       </div>
 
       {/* Friday countdown or test banner */}

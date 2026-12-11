@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { useAuth } from '../context/AuthContext'
-import type { BadgeDef } from '../types'
+import type { BadgeDef, Subject } from '../types'
 
 function authHeaders() {
   const token = localStorage.getItem('gosu_token')
@@ -12,6 +12,7 @@ function authHeaders() {
 interface ChildProgress {
   user_id:       number
   username:      string
+  school_year:   number
   xp:            number
   level:         number
   level_title:   string
@@ -24,7 +25,14 @@ interface ChildProgress {
   xp_needed:     number
   all_badges:    BadgeDef[]
   streak_status: string
+  subjects:      Subject[]
 }
+
+const SUBJECT_OPTIONS: { id: Subject; label: string; icon: string }[] = [
+  { id: 'english', label: 'English', icon: '📖' },
+  { id: 'maths', label: 'Maths', icon: '➗' },
+  { id: 'science', label: 'Science', icon: '🔬' },
+]
 
 export default function ParentDashboard() {
   const { logout }   = useAuth()
@@ -34,12 +42,24 @@ export default function ParentDashboard() {
   const [history,    setHistory]    = useState<any>(null)
   const [loading,    setLoading]    = useState(true)
   const [histLoading,setHistLoading]= useState(false)
+  const [subjectDrafts, setSubjectDrafts] = useState<Record<number, Subject[]>>({})
+  const [savingSubjects, setSavingSubjects] = useState(false)
+  const [subjectMessage, setSubjectMessage] = useState('')
+  const [schoolYearDrafts, setSchoolYearDrafts] = useState<Record<number, number>>({})
+  const [savingSchoolYear, setSavingSchoolYear] = useState(false)
+  const [schoolYearMessage, setSchoolYearMessage] = useState('')
   const [error,      setError]      = useState('')
 
   useEffect(() => {
     axios.get('/api/parent/children', { headers: authHeaders() })
       .then(r => {
         setChildren(r.data.children)
+        setSubjectDrafts(Object.fromEntries(
+          r.data.children.map((c: ChildProgress) => [c.user_id, c.subjects])
+        ))
+        setSchoolYearDrafts(Object.fromEntries(
+          r.data.children.map((c: ChildProgress) => [c.user_id, c.school_year])
+        ))
         if (r.data.children.length > 0) {
           setSelChild(r.data.children[0])
           loadHistory(r.data.children[0].user_id)
@@ -60,7 +80,77 @@ export default function ParentDashboard() {
   function switchChild(child: ChildProgress) {
     setSelChild(child)
     setHistory(null)
+    setSubjectMessage('')
+    setSchoolYearMessage('')
     loadHistory(child.user_id)
+  }
+
+  function toggleSubject(subject: Subject) {
+    if (!child) return
+    setSubjectDrafts(currentDrafts => {
+      const current = currentDrafts[child.user_id] ?? child.subjects
+      return {
+        ...currentDrafts,
+        [child.user_id]: current.includes(subject)
+          ? current.filter(item => item !== subject)
+          : [...current, subject],
+      }
+    })
+    setSubjectMessage('')
+  }
+
+  async function saveSubjects() {
+    if (!child) return
+    setSavingSubjects(true)
+    setSubjectMessage('')
+    try {
+      const subjects = subjectDrafts[child.user_id] ?? child.subjects
+      const response = await axios.put(
+        `/api/parent/child/${child.user_id}/subjects`,
+        { subjects },
+        { headers: authHeaders() },
+      )
+      const updatedSubjects: Subject[] = response.data.subjects
+      setChildren(current => current.map(c =>
+        c.user_id === child.user_id ? { ...c, subjects: updatedSubjects } : c
+      ))
+      setSelChild(current => current?.user_id === child.user_id
+        ? { ...current, subjects: updatedSubjects }
+        : current)
+      setSubjectDrafts(current => ({ ...current, [child.user_id]: updatedSubjects }))
+      setSubjectMessage('Subject access saved.')
+    } catch (e: any) {
+      setSubjectMessage(e?.response?.data?.detail || 'Could not save subject access. Please try again.')
+    } finally {
+      setSavingSubjects(false)
+    }
+  }
+
+  async function saveSchoolYear() {
+    if (!child) return
+    setSavingSchoolYear(true)
+    setSchoolYearMessage('')
+    try {
+      const school_year = schoolYearDrafts[child.user_id] ?? child.school_year
+      const response = await axios.put(
+        `/api/parent/child/${child.user_id}/school-year`,
+        { school_year },
+        { headers: authHeaders() },
+      )
+      const updatedYear: number = response.data.school_year
+      setChildren(current => current.map(c =>
+        c.user_id === child.user_id ? { ...c, school_year: updatedYear } : c
+      ))
+      setSelChild(current => current?.user_id === child.user_id
+        ? { ...current, school_year: updatedYear }
+        : current)
+      setSchoolYearDrafts(current => ({ ...current, [child.user_id]: updatedYear }))
+      setSchoolYearMessage(`Year ${updatedYear} saved. New activities will use this year.`)
+    } catch (e: any) {
+      setSchoolYearMessage(e?.response?.data?.detail || 'Could not save the school year. Please try again.')
+    } finally {
+      setSavingSchoolYear(false)
+    }
   }
 
   if (loading) return (
@@ -214,6 +304,102 @@ export default function ParentDashboard() {
             ))}
           </div>
         </div>
+
+        {/* Learning level */}
+        <section className="arcade-card" style={{ padding:'1.25rem', marginBottom:'1.5rem' }}>
+          <div style={{ fontFamily:'"Press Start 2P"', fontSize:9, color:'#ffd700', marginBottom:8 }}>
+            LEARNING LEVEL
+          </div>
+          <label htmlFor="child-school-year" style={{
+            display:'block', fontFamily:'"Exo 2"', color:'#8888aa', fontSize:13, marginBottom:8,
+          }}>
+            UK school year for {displayName}
+          </label>
+          <div style={{ display:'flex', alignItems:'center', gap:12, flexWrap:'wrap' }}>
+            <select
+              id="child-school-year"
+              className="arcade-input"
+              value={schoolYearDrafts[child.user_id] ?? child.school_year}
+              disabled={savingSchoolYear}
+              onChange={event => {
+                setSchoolYearDrafts(current => ({
+                  ...current,
+                  [child.user_id]: Number(event.target.value),
+                }))
+                setSchoolYearMessage('')
+              }}
+              style={{ width:'auto', minWidth:180 }}
+            >
+              {Array.from({ length:13 }, (_, index) => index + 1).map(year => (
+                <option key={year} value={year}>Year {year}</option>
+              ))}
+            </select>
+            <button
+              className="btn btn-cyan"
+              disabled={savingSchoolYear || (schoolYearDrafts[child.user_id] ?? child.school_year) === child.school_year}
+              onClick={saveSchoolYear}
+            >
+              {savingSchoolYear ? 'Saving…' : 'Save year'}
+            </button>
+          </div>
+          {schoolYearMessage && (
+            <div role="status" style={{
+              color: schoolYearMessage.startsWith('Could not') ? '#ff2d78' : '#39ff14',
+              fontFamily:'"Exo 2"', fontSize:13, marginTop:10,
+            }}>
+              {schoolYearMessage}
+            </div>
+          )}
+        </section>
+
+        {/* Subject access */}
+        <section className="arcade-card" style={{ padding:'1.25rem', marginBottom:'1.5rem' }}>
+          <div style={{ fontFamily:'"Press Start 2P"', fontSize:9, color:'#00f5ff', marginBottom:8 }}>
+            SUBJECT ACCESS
+          </div>
+          <div style={{ fontFamily:'"Exo 2"', color:'#8888aa', fontSize:13, marginBottom:14 }}>
+            Choose which subjects {displayName} can access.
+          </div>
+          <div style={{ display:'flex', gap:10, flexWrap:'wrap', marginBottom:14 }}>
+            {SUBJECT_OPTIONS.map(subject => {
+              const checked = (subjectDrafts[child.user_id] ?? child.subjects).includes(subject.id)
+              return (
+                <label key={subject.id} style={{
+                  display:'flex', alignItems:'center', gap:8, padding:'0.65rem 0.9rem',
+                  background: checked ? '#00f5ff11' : '#0a0a1a',
+                  border:`1px solid ${checked ? '#00f5ff66' : '#1e1e4a'}`,
+                  borderRadius:9, color: checked ? '#e0e0ff' : '#6868a0',
+                  fontFamily:'"Exo 2"', cursor:'pointer',
+                }}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={savingSubjects}
+                    onChange={() => toggleSubject(subject.id)}
+                  />
+                  <span>{subject.icon} {subject.label}</span>
+                </label>
+              )
+            })}
+          </div>
+          <button
+            className="btn btn-cyan"
+            disabled={savingSubjects || SUBJECT_OPTIONS.every(option =>
+              (subjectDrafts[child.user_id] ?? child.subjects).includes(option.id) === child.subjects.includes(option.id)
+            )}
+            onClick={saveSubjects}
+          >
+            {savingSubjects ? 'Saving…' : 'Save subject access'}
+          </button>
+          {subjectMessage && (
+            <div role="status" style={{
+              color: subjectMessage === 'Subject access saved.' ? '#39ff14' : '#ff2d78',
+              fontFamily:'"Exo 2"', fontSize:13, marginTop:10,
+            }}>
+              {subjectMessage}
+            </div>
+          )}
+        </section>
 
         {/* This week */}
         <div style={{ fontFamily:'"Press Start 2P"', fontSize:9, color:'#ffd700', marginBottom:12 }}>📊 THIS WEEK</div>

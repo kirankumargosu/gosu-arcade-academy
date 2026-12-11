@@ -1,4 +1,5 @@
 import os
+import json
 from datetime import datetime, timedelta
 from typing import Optional
 from jose import JWTError, jwt
@@ -13,6 +14,7 @@ TOKEN_EXPIRE_HOURS = 24 * 7  # 7 days
 
 pwd_context   = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+AVAILABLE_SUBJECTS = ("english", "maths", "science")
 
 def hash_password(password: str) -> str:
     return pwd_context.hash(password)
@@ -48,6 +50,21 @@ def require_user(current_user: dict = Depends(get_current_user)) -> dict:
     if current_user["role"] not in ("user", "admin"):
         raise HTTPException(status_code=403, detail="Full account required. Ask the admin to upgrade your role.")
     return current_user
+
+def get_user_subjects(user_id: int) -> list[str]:
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT subjects FROM child_subject_preferences WHERE user_id=?", (user_id,)
+    ).fetchone()
+    conn.close()
+    return json.loads(row["subjects"]) if row else list(AVAILABLE_SUBJECTS)
+
+def require_subject(subject: str):
+    def dependency(current_user: dict = Depends(require_user)) -> dict:
+        if subject not in get_user_subjects(current_user["id"]):
+            raise HTTPException(status_code=403, detail=f"Your parent has not enabled {subject}.")
+        return current_user
+    return dependency
 
 def require_parent(current_user: dict = Depends(get_current_user)) -> dict:
     if current_user["role"] not in ("parent", "admin"):

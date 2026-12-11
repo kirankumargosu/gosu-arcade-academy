@@ -2,8 +2,8 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from datetime import date
 from database import get_connection
-from services.auth import require_admin
-from syllabus import SYLLABUS
+from services.auth import require_admin, require_subject
+from syllabus import SYLLABUS, get_syllabus_for_year
 
 router = APIRouter()
 
@@ -51,7 +51,7 @@ def _set_override(key: str, value: str | None):
 # ── public endpoints ──────────────────────────────────────────────────────────
 
 @router.get("/english")
-def get_english_theme():
+def get_english_theme(current_user: dict = Depends(require_subject("english"))):
     override = _get_override("english_theme")
     week     = date.today().isocalendar()[1]
     theme    = override if override else ENGLISH_THEMES[week % len(ENGLISH_THEMES)]
@@ -62,19 +62,22 @@ def get_english_theme():
     }
 
 @router.get("/maths")
-def get_maths_weekly():
+def get_maths_weekly(current_user: dict = Depends(require_subject("maths"))):
     override = _get_override("maths_boss_topic")
     week     = date.today().isocalendar()[1]
-    topic    = override if override else ALL_TOPICS[week % len(ALL_TOPICS)]
+    topics   = list(get_syllabus_for_year(current_user["school_year"]).keys())
+    valid_override = override if override in topics else None
+    topic    = valid_override if valid_override else topics[week % len(topics)]
     return {
         "boss_topic":  topic,
         "week":        week,
-        "is_override": override is not None,
+        "is_override": valid_override is not None,
     }
 
 @router.get("/maths/topics")
-def get_maths_topics():
-    return {"syllabus": SYLLABUS}
+def get_maths_topics(current_user: dict = Depends(require_subject("maths"))):
+    syllabus = get_syllabus_for_year(current_user["school_year"])
+    return {"syllabus": syllabus, "topics": list(syllabus.keys())}
 
 # ── admin endpoints ───────────────────────────────────────────────────────────
 

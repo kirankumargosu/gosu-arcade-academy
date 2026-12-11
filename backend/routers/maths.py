@@ -3,14 +3,12 @@ from pydantic import BaseModel
 from database import get_connection
 from services.llm import call_llm_json
 from services.gamification import award_xp, log_activity
-from services.auth import require_user
-from syllabus import SYLLABUS
+from services.auth import require_subject
+from syllabus import get_curriculum_stage, get_syllabus_for_year
 from datetime import date
 import json
 
 router = APIRouter()
-
-ALL_TOPICS = list(SYLLABUS.keys())
 
 class StartRequest(BaseModel):
     session_type: str          # "daily" | "deep_dive" | "boss"
@@ -25,20 +23,41 @@ class SubmitRequest(BaseModel):
 def _q_count(t: str) -> int:
     return {"daily": 10, "deep_dive": 5, "boss": 15}.get(t, 10)
 
-def _system_prompt(session_type: str, topic: str, subtopic: str, difficulty: str) -> str:
+def _system_prompt(
+    session_type: str,
+    topic: str,
+    subtopic: str,
+    difficulty: str,
+    school_year: int,
+    syllabus: dict[str, list[str]],
+) -> str:
     count = _q_count(session_type)
+    year_level = f"UK Year {school_year} ({get_curriculum_stage(school_year)})"
+    learner_guidance = (
+        "Use very short sentences, familiar words and concrete examples. Keep numbers and calculations "
+        "within the listed Year 1-2 syllabus; do not assume fluent reading."
+        if school_year <= 2 else
+        "Use clear language and concrete examples. Keep calculations and vocabulary appropriate to the "
+        "listed primary-year syllabus."
+        if school_year <= 6 else
+        "Use clear, age-appropriate language and only the listed curriculum."
+    )
     level = {
-        "daily":     "UK Year 8 mixed difficulty",
-        "deep_dive": f"UK Year 8 {difficulty} difficulty",
-        "boss":      "UK Year 8 challenging mixed difficulty — harder than usual",
-    }.get(session_type, "UK Year 8")
+        "daily":     f"{year_level} mixed difficulty",
+        "deep_dive": f"{year_level} {difficulty} difficulty",
+        "boss":      f"{year_level} challenging mixed difficulty — harder than usual",
+    }.get(session_type, year_level)
 
     focus = f'Subtopic: "{subtopic}"' if subtopic else f'Cover a range of subtopics within "{topic}"'
+    curriculum = json.dumps(syllabus, ensure_ascii=False)
 
-    return f"""You are a maths tutor generating questions for a UK Year 8 student.
+    return f"""You are a maths tutor generating questions for a UK Year {school_year} student.
 Generate exactly {count} multiple-choice questions.
 Chapter: "{topic}". {focus}.
 Difficulty: {level}.
+Use only topics and skills appropriate to the student's year in the England curriculum. The student's syllabus is: {curriculum}
+{learner_guidance}
+For mixed-topic sessions, sample topics across this syllabus. Do not introduce content from later school years.
 Return ONLY valid JSON, no markdown fences:
 {{
   "questions": [
@@ -54,11 +73,18 @@ Return ONLY valid JSON, no markdown fences:
 Make questions varied and curriculum-aligned. Correct answer must be one of A/B/C/D."""
 
 @router.get("/syllabus")
-def get_syllabus():
-    return {"syllabus": SYLLABUS, "topics": ALL_TOPICS}
+def get_syllabus(current_user: dict = Depends(require_subject("maths"))):
+    school_year = current_user["school_year"]
+    syllabus = get_syllabus_for_year(school_year)
+    return {
+        "syllabus": syllabus,
+        "topics": list(syllabus.keys()),
+        "school_year": school_year,
+        "curriculum_stage": get_curriculum_stage(school_year),
+    }
 
 @router.get("/daily/status")
-def daily_status(current_user: dict = Depends(require_user)):
+def daily_status(current_user: dict = Depends(require_subject("maths"))):
     conn  = get_connection()
     today = date.today().isoformat()
     done  = conn.execute(
@@ -70,7 +96,7 @@ def daily_status(current_user: dict = Depends(require_user)):
     return {"completed_today": done is not None, "session": dict(done) if done else None}
 
 @router.get("/boss/status")
-def boss_status(current_user: dict = Depends(require_user)):
+def boss_status(current_user: dict = Depends(require_subject("maths"))):
     conn = get_connection()
     week = str(date.today().isocalendar()[1]).zfill(2)
     done = conn.execute(
@@ -82,13 +108,18 @@ def boss_status(current_user: dict = Depends(require_user)):
     return {"completed_this_week": done is not None, "session": dict(done) if done else None}
 
 @router.post("/start")
-async def start_maths(req: StartRequest, current_user: dict = Depends(require_user)):
+async def start_maths(req: StartRequest, current_user: dict = Depends(require_subject("maths"))):
+    school_year = current_user["school_year"]
+    syllabus = get_syllabus_for_year(school_year)
+
     # Validate topic exists in syllabus
-    if req.topic not in SYLLABUS and req.topic != "Mixed Topics":
+    if req.topic not in syllabus and req.topic != "Mixed Topics":
         raise HTTPException(400, f"Unknown topic: {req.topic}")
 
     data = await call_llm_json(
-        system=_system_prompt(req.session_type, req.topic, req.subtopic, req.difficulty),
+        system=_system_prompt(
+            req.session_type, req.topic, req.subtopic, req.difficulty, school_year, syllabus
+        ),
         user=f"Generate the questions now.",
         max_tokens=2000,
     )
@@ -114,7 +145,7 @@ async def start_maths(req: StartRequest, current_user: dict = Depends(require_us
     }
 
 @router.post("/submit")
-async def submit_maths(req: SubmitRequest, current_user: dict = Depends(require_user)):
+async def submit_maths(req: SubmitRequest, current_user: dict = Depends(require_subject("maths"))):
     user_id = current_user["id"]
     conn    = get_connection()
     row     = conn.execute(
@@ -188,7 +219,7 @@ async def submit_maths(req: SubmitRequest, current_user: dict = Depends(require_
     }
 
 @router.get("/session/{session_id}")
-def get_session(session_id: int, current_user: dict = Depends(require_user)):
+def get_session(session_id: int, current_user: dict = Depends(require_subject("maths"))):
     conn = get_connection()
     row  = conn.execute(
         "SELECT * FROM maths_sessions WHERE id=? AND user_id=?",

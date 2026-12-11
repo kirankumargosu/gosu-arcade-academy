@@ -1,10 +1,10 @@
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.security import OAuth2PasswordRequestForm
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 from database import get_connection
 from services.auth import (
     hash_password, verify_password, create_token,
-    get_current_user, get_or_create_progress
+    get_current_user, get_or_create_progress, get_user_subjects, require_user
 )
 
 router = APIRouter()
@@ -54,6 +54,7 @@ def register(req: RegisterRequest):
             "id":       user_id,
             "username": username,
             "role":     role,
+            "school_year": 8,
         }
     }
 
@@ -82,6 +83,7 @@ def login(form: OAuth2PasswordRequestForm = Depends()):
             "username": user["username"],
             "email":    user["email"],
             "role":     user["role"],
+            "school_year": user["school_year"],
         }
     }
 
@@ -110,6 +112,7 @@ def login_json(req: LoginRequest):
             "username": user["username"],
             "email":    user["email"],
             "role":     user["role"],
+            "school_year": user["school_year"],
         }
     }
 
@@ -119,6 +122,11 @@ def me(current_user: dict = Depends(get_current_user)):
         "id":         current_user["id"],
         "username":   current_user["username"],
         "role":       current_user["role"],
+        "school_year": current_user["school_year"],
         "created_at": current_user["created_at"],
         "last_login": current_user["last_login"],
     }
+
+@router.get("/subjects")
+def get_subjects(current_user: dict = Depends(require_user)):
+    return {"subjects": get_user_subjects(current_user["id"])}

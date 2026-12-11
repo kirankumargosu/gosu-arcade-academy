@@ -20,6 +20,7 @@ def init_db():
             email        TEXT,
             password     TEXT NOT NULL,
             role         TEXT NOT NULL DEFAULT 'guest',
+            school_year  INTEGER NOT NULL DEFAULT 8,
             created_at   TEXT NOT NULL DEFAULT (datetime('now')),
             last_login   TEXT
         );
@@ -110,6 +111,13 @@ def init_db():
             updated_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
 
+        CREATE TABLE IF NOT EXISTS child_subject_preferences (
+            user_id    INTEGER PRIMARY KEY,
+            subjects   TEXT NOT NULL,
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users(id)
+        );
+
         CREATE TABLE IF NOT EXISTS pending_rewards (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id    INTEGER NOT NULL,
@@ -151,6 +159,7 @@ def init_db():
             id             INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id        INTEGER NOT NULL,
             week_number    INTEGER NOT NULL,
+            school_year    INTEGER NOT NULL DEFAULT 8,
             topic          TEXT NOT NULL,
             part           TEXT NOT NULL,
             subject        TEXT NOT NULL,
@@ -170,6 +179,7 @@ def init_db():
             id           INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id      INTEGER NOT NULL,
             week_number  INTEGER NOT NULL,
+            school_year  INTEGER NOT NULL DEFAULT 8,
             topic        TEXT NOT NULL,
             part         TEXT NOT NULL,
             subject      TEXT NOT NULL,
@@ -201,6 +211,19 @@ def init_db():
 def migrate_db():
     """Run safe migrations on existing database."""
     conn = get_connection()
+    user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+    if "school_year" not in user_columns:
+        conn.execute("ALTER TABLE users ADD COLUMN school_year INTEGER NOT NULL DEFAULT 8")
+        conn.commit()
+
+    for table in ("science_lessons", "science_worksheets"):
+        columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if "school_year" not in columns:
+            conn.execute(
+                f"ALTER TABLE {table} ADD COLUMN school_year INTEGER NOT NULL DEFAULT 8"
+            )
+            conn.commit()
+
     migrations = [
         "ALTER TABLE progress ADD COLUMN streak_at_risk INTEGER NOT NULL DEFAULT 0",
         "CREATE TABLE IF NOT EXISTS parent_links (id INTEGER PRIMARY KEY AUTOINCREMENT, parent_id INTEGER NOT NULL, child_id INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), FOREIGN KEY (parent_id) REFERENCES users(id), FOREIGN KEY (child_id) REFERENCES users(id), UNIQUE (parent_id, child_id))",

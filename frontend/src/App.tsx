@@ -1,3 +1,4 @@
+import { useEffect, useState, type ReactNode } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ProgressProvider } from './hooks/useProgress'
@@ -15,6 +16,28 @@ import ParentDashboard from './pages/ParentDashboard'
 import HistoryPage from './pages/HistoryPage'
 import Leaderboard from './pages/Leaderboard'
 import StudentMonitor from './pages/StudentMonitor'
+import { getAllowedSubjects } from './api'
+import type { Subject } from './types'
+
+function SubjectRoute({ subject, children }: { subject: Subject; children: ReactNode }) {
+  const [subjects, setSubjects] = useState<Subject[] | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    getAllowedSubjects()
+      .then(setSubjects)
+      .catch(() => setError('Could not verify subject access. Please refresh the page to try again.'))
+  }, [])
+
+  if (error) return (
+    <div role="alert" style={{ color:'#ff2d78', textAlign:'center', padding:'3rem 1rem' }}>{error}</div>
+  )
+  if (!subjects) return (
+    <div style={{ color:'#00f5ff', textAlign:'center', padding:'3rem 1rem' }}>Checking subject access…</div>
+  )
+  if (!subjects.includes(subject)) return <Navigate to="/" replace />
+  return children
+}
 
 function AppRoutes() {
   const { user, loading } = useAuth()
@@ -46,7 +69,7 @@ function AppRoutes() {
     </ProgressProvider>
   )
 
-  // Parent → read-only dashboard (no ProgressProvider needed)
+  // Parent → parent dashboard (no ProgressProvider needed)
   if (user.role === 'parent') return (
     <Routes>
       <Route path="/parent"         element={<ParentDashboard />} />
@@ -64,9 +87,9 @@ function AppRoutes() {
       <main>
         <Routes>
           <Route path="/"            element={<Dashboard />} />
-          <Route path="/english"     element={<EnglishWorld />} />
-          <Route path="/maths"       element={<MathsWorld />} />
-          <Route path="/science"     element={<ScienceWorld />} />
+          <Route path="/english"     element={<SubjectRoute subject="english"><EnglishWorld /></SubjectRoute>} />
+          <Route path="/maths"       element={<SubjectRoute subject="maths"><MathsWorld /></SubjectRoute>} />
+          <Route path="/science"     element={<SubjectRoute subject="science"><ScienceWorld /></SubjectRoute>} />
           <Route path="/profile"     element={<Profile />} />
           <Route path="/leaderboard" element={<Leaderboard />} />
           <Route path="/history"     element={<HistoryPage />} />

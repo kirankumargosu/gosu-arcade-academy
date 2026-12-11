@@ -3,7 +3,7 @@ import type {
   Progress, ReadingSession, ReadingResult,
   WritingSession, DraftResult,
   MathsSession, MathsResult,
-  WeeklyTheme, DailyStatus, BossStatus
+  WeeklyTheme, DailyStatus, BossStatus, StudentProfile, Subject
 } from '../types'
 
 // Use global axios — token is set on axios.defaults.headers by AuthContext
@@ -21,6 +21,10 @@ export const getProgress = () =>
   axios.get<Progress>(`${BASE}/progress/`, { headers: authHeaders() }).then(r => r.data)
 export const getHistory = () =>
   axios.get(`${BASE}/progress/history`, { headers: authHeaders() }).then(r => r.data)
+export const getStudentProfile = () =>
+  axios.get<StudentProfile>(`${BASE}/auth/me`, { headers: authHeaders() }).then(r => r.data)
+export const getAllowedSubjects = () =>
+  axios.get<{ subjects: Subject[] }>(`${BASE}/auth/subjects`, { headers: authHeaders() }).then(r => r.data.subjects)
 
 // Weekly
 export const getEnglishTheme = () =>
@@ -28,7 +32,7 @@ export const getEnglishTheme = () =>
 export const getMathsTheme = () =>
   axios.get(`${BASE}/weekly/maths`).then(r => r.data)
 export const getMathsSyllabus = () =>
-  axios.get<{ syllabus: Record<string, string[]>; topics: string[] }>(`${BASE}/maths/syllabus`, { headers: authHeaders() }).then(r => r.data)
+  axios.get<{ syllabus: Record<string, string[]>; topics: string[]; school_year: number; curriculum_stage: string }>(`${BASE}/maths/syllabus`, { headers: authHeaders() }).then(r => r.data)
 
 // Reading
 export const startReading = (week_theme: string) =>

@@ -1,7 +1,8 @@
 import { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useProgress } from '../hooks/useProgress'
-import { getEnglishTheme, getDailyStatus, getBossStatus } from '../api'
+import { getAllowedSubjects, getEnglishTheme, getDailyStatus, getBossStatus } from '../api'
+import type { Subject } from '../types'
 import axios from 'axios'
 
 function authHeaders() {
@@ -54,6 +55,8 @@ export default function Dashboard() {
   const { progress, showReward, refresh } = useProgress()
   const navigate  = useNavigate()
   const [status, setStatus]         = useState<Status | null>(null)
+  const [allowedSubjects, setAllowedSubjects] = useState<Subject[] | null>(null)
+  const [subjectError, setSubjectError] = useState('')
   const [myTasks, setMyTasks]       = useState<MyTask[]>([])
   const [completing, setCompleting] = useState<number | null>(null)
   const [coinDone, setCoinDone]     = useState(false)
@@ -62,13 +65,25 @@ export default function Dashboard() {
   const coinRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    Promise.all([getEnglishTheme(), getDailyStatus(), getBossStatus()])
-      .then(([t, d, b]) => setStatus({
-        theme: t.theme,
-        dailyDone: d.completed_today,
-        bossDone: b.completed_this_week,
-      }))
-      .catch(() => setStatus({ theme: "This week's theme", dailyDone: false, bossDone: false }))
+    getAllowedSubjects()
+      .then(subjects => {
+        setAllowedSubjects(subjects)
+        const themeRequest = subjects.includes('english')
+          ? getEnglishTheme().catch(() => null)
+          : Promise.resolve(null)
+        const mathsRequest = subjects.includes('maths')
+          ? Promise.all([getDailyStatus(), getBossStatus()]).catch(() => null)
+          : Promise.resolve(null)
+        Promise.all([themeRequest, mathsRequest]).then(([theme, maths]) => setStatus({
+          theme: theme?.theme || "This week's theme",
+          dailyDone: maths?.[0].completed_today ?? false,
+          bossDone: maths?.[1].completed_this_week ?? false,
+        }))
+      })
+      .catch(() => {
+        setAllowedSubjects([])
+        setSubjectError('Could not load your subject access. Please refresh to try again.')
+      })
 
     axios.get('/api/tasks/mine', { headers: authHeaders() })
       .then(r => setMyTasks(r.data.tasks))
@@ -238,45 +253,66 @@ export default function Dashboard() {
       )}
 
       {/* ── Arcade machines ── */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-        gap: 24,
-        marginBottom: '2rem',
-      }}>
-        <ArcadeMachine
-          emoji="📖"
-          title="ENGLISH WORLD"
-          subtitle="Reading & Writing"
-          color="#bf5fff"
-          available={true}
-          lit={coinDone}
-          description={status ? `This week: "${status.theme}"` : 'Loading…'}
-          onClick={() => navigate('/english')}
-        />
-        <ArcadeMachine
-          emoji="➗"
-          title="MATHS WORLD"
-          subtitle="Challenges & Deep Dives"
-          color="#ffd700"
-          available={true}
-          lit={coinDone}
-          badge={status?.dailyDone ? '✓ Daily Done' : '⚡ Daily Ready'}
-          badgeColor={status?.dailyDone ? '#39ff14' : '#ffd700'}
-          description={status?.bossDone ? '⚔️ Boss cleared this week!' : '⚔️ Weekly Boss available'}
-          onClick={() => navigate('/maths')}
-        />
-        <ArcadeMachine
-          emoji="🔬"
-          title="SCIENCE WORLD"
-          subtitle="Physics · Chemistry · Biology"
-          color="#00f5ff"
-          available={true}
-          lit={coinDone}
-          description="Forces, Waves, Matter, Reactions, Organisms & more"
-          onClick={() => navigate('/science')}
-        />
-      </div>
+      {subjectError && (
+        <div role="alert" style={{ color:'#ff2d78', fontFamily:'"Exo 2"', fontSize:13, marginBottom:12 }}>
+          {subjectError}
+        </div>
+      )}
+      {allowedSubjects && allowedSubjects.length > 0 && (
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+          gap: 24,
+          marginBottom: '2rem',
+        }}>
+          {allowedSubjects.includes('english') && (
+            <ArcadeMachine
+              emoji="📖"
+              title="ENGLISH WORLD"
+              subtitle="Reading & Writing"
+              color="#bf5fff"
+              available={true}
+              lit={coinDone}
+              description={status ? `This week: "${status.theme}"` : 'Loading…'}
+              onClick={() => navigate('/english')}
+            />
+          )}
+          {allowedSubjects.includes('maths') && (
+            <ArcadeMachine
+              emoji="➗"
+              title="MATHS WORLD"
+              subtitle="Challenges & Deep Dives"
+              color="#ffd700"
+              available={true}
+              lit={coinDone}
+              badge={status?.dailyDone ? '✓ Daily Done' : '⚡ Daily Ready'}
+              badgeColor={status?.dailyDone ? '#39ff14' : '#ffd700'}
+              description={status?.bossDone ? '⚔️ Boss cleared this week!' : '⚔️ Weekly Boss available'}
+              onClick={() => navigate('/maths')}
+            />
+          )}
+          {allowedSubjects.includes('science') && (
+            <ArcadeMachine
+              emoji="🔬"
+              title="SCIENCE WORLD"
+              subtitle="Physics · Chemistry · Biology"
+              color="#00f5ff"
+              available={true}
+              lit={coinDone}
+              description="Forces, Waves, Matter, Reactions, Organisms & more"
+              onClick={() => navigate('/science')}
+            />
+          )}
+        </div>
+      )}
+      {allowedSubjects?.length === 0 && !subjectError && (
+        <div className="arcade-card" style={{
+          padding:'1rem 1.25rem', marginBottom:'2rem', color:'#8888aa',
+          fontFamily:'"Exo 2"', textAlign:'center',
+        }}>
+          No subjects are enabled yet. Ask your parent to select your subjects.
+        </div>
+      )}
 
       {/* ── Leaderboard banner ── */}
       <div

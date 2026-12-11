@@ -1,6 +1,6 @@
 # 🎮 Gosu's Arcade Academy
 
-A gamified learning app for UK Year 8 students — English comprehension and Maths challenges, powered by AI.
+A gamified learning app for UK students in Years 1–13 — English comprehension, Maths challenges and Science, powered by AI.
 
 ## Stack
 - **Backend**: FastAPI + Python 3.12
@@ -19,11 +19,19 @@ A gamified learning app for UK Year 8 students — English comprehension and Mat
 - **Writing Comprehension** — 3-draft workflow. AI gives feedback after Draft 1 and Draft 2. Final draft rated 1–10.
 
 ### ➗ Maths World
-- **Daily Challenge** — 10 mixed Year 8 questions. Resets every day.
+- **Daily Challenge** — 10 mixed questions matched to the student's year (Years 1–13). Resets every day.
 - **Topic Deep Dive** — 5 questions on a chosen topic at Easy / Medium / Hard difficulty.
 - **Weekly Boss** — 15 harder questions on a rotating topic. Resets every Monday.
 
-### 🔬 Science World *(coming soon)*
+### 🔬 Science World
+- **Weekly lessons and worksheets** — age-appropriate topics and activities matched to the student's year (Years 1–13).
+- **Primary science** — Years 1–2 follow Key Stage 1 and Years 3–6 follow Key Stage 2 areas of study.
+
+## Parent Dashboard
+- Parents can choose English, Maths, and Science access separately for each linked child.
+- Parents set each child's UK school year; learning activities use that year for curriculum and difficulty.
+- Existing children keep access to all subjects until a parent saves a selection.
+- Disabled subjects are hidden from the student's dashboard and blocked from their learning APIs.
 
 ---
 
@@ -33,7 +41,10 @@ A gamified learning app for UK Year 8 students — English comprehension and Mat
 - **Coins** bonus currency earned for perfect scores
 - **Streaks** daily activity tracking with fire indicator
 - **Badges** — 16 badges across English, Maths and Global categories
-- **Profile page** — full stats, badge cabinet, activity history
+- **Profile page** — full stats, badge cabinet, and activity history
+- **Year-aware learning** — maths and science topics and generated questions follow the student's UK year and England curriculum stage; English prompts adjust to the selected year.
+
+Maths and science topics for Years 1–6 cover the England primary curriculum (Key Stages 1 and 2). Later-year topics are general progressions aligned to the England curriculum stages. GCSE specifications vary by exam board, and Years 12–13 follow provider-specific A-level specifications, so these catalogues are not a school-specific scheme of work.
 
 ---
 

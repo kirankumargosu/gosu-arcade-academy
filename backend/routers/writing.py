@@ -3,7 +3,7 @@ from pydantic import BaseModel
 from database import get_connection
 from services.llm import call_llm, call_llm_json
 from services.gamification import award_xp, log_activity
-from services.auth import require_user
+from services.auth import require_subject
 import json
 
 router = APIRouter()
@@ -17,9 +17,9 @@ class DraftRequest(BaseModel):
     draft_num:  int
 
 @router.post("/start")
-async def start_writing(req: StartRequest, current_user: dict = Depends(require_user)):
+async def start_writing(req: StartRequest, current_user: dict = Depends(require_subject("english"))):
     prompt = await call_llm(
-        system="You are a friendly English tutor for a UK Year 8 student. Give one engaging creative writing prompt (2-3 sentences). Be inspiring. No title.",
+        system=f"You are a friendly English tutor for a UK Year {current_user['school_year']} student. Give one engaging, age-appropriate creative writing prompt (2-3 sentences). Be inspiring. No title.",
         user=f"Topic: {req.week_theme}", max_tokens=150,
     )
     prompt = prompt.strip()
@@ -34,7 +34,7 @@ async def start_writing(req: StartRequest, current_user: dict = Depends(require_
     return {"session_id": session_id, "prompt": prompt}
 
 @router.post("/draft")
-async def submit_draft(req: DraftRequest, current_user: dict = Depends(require_user)):
+async def submit_draft(req: DraftRequest, current_user: dict = Depends(require_subject("english"))):
     user_id = current_user["id"]
     conn    = get_connection()
     row     = conn.execute(
@@ -48,7 +48,8 @@ async def submit_draft(req: DraftRequest, current_user: dict = Depends(require_u
     rating_instruction = '"rating": <honest integer 1-10>' if is_final else '"rating": null'
 
     data = await call_llm_json(
-        system=f"""You are a warm, constructive English tutor for a UK Year 8 student.
+        system=f"""You are a warm, constructive English tutor for a UK Year {current_user['school_year']} student.
+Assess the writing using expectations appropriate for this year.
 Evaluate Draft {req.draft_num}/3 and return ONLY valid JSON:
 {{
   "feedback": "<2-3 warm encouraging sentences>",

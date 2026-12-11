@@ -5,6 +5,7 @@ interface AuthUser {
   id:       number
   username: string
   role:     'admin' | 'user' | 'parent' | 'guest'
+  school_year: number
 }
 
 interface AuthCtx {

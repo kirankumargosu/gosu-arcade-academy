@@ -1,11 +1,16 @@
-from fastapi import APIRouter, HTTPException, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, Depends, Query
+from pydantic import BaseModel, Field
 from typing import Optional
 from database import get_connection
 from services.llm import call_llm, call_llm_json
 from services.gamification import award_xp, log_activity
-from services.auth import require_user, require_admin
-from science_syllabus import SCIENCE_SYLLABUS, WEEKLY_SCHEDULE, SUBJECT_COLORS
+from services.auth import require_subject, require_admin
+from science_syllabus import (
+    SUBJECT_COLORS,
+    get_science_curriculum_stage,
+    get_science_schedule_for_year,
+    get_science_syllabus_for_year,
+)
 from datetime import date
 import json
 
@@ -23,26 +28,36 @@ def _days_until_friday() -> int:
     wd = date.today().weekday()
     return (4 - wd) % 7
 
-def _get_current_schedule() -> dict:
-    """Returns the current topic/part — admin override takes precedence."""
+def _science_override_key(school_year: int) -> str:
+    return f"science_topic_year_{school_year}"
+
+def _get_current_schedule(school_year: int) -> dict:
+    """Return the student's weekly topic/part, honoring a year-specific admin override."""
+    syllabus = get_science_syllabus_for_year(school_year)
+    schedule = get_science_schedule_for_year(school_year)
     conn     = get_connection()
-    override = conn.execute(
-        "SELECT value FROM settings WHERE key='science_topic'"
-    ).fetchone()
+    override = conn.execute("SELECT value FROM settings WHERE key=?", (_science_override_key(school_year),)).fetchone()
+    if not override and school_year == 8:
+        override = conn.execute(
+            "SELECT value FROM settings WHERE key='science_topic'"
+        ).fetchone()
     conn.close()
 
     if override:
         data = json.loads(override["value"])
-        topic = data["topic"]
-        part  = data["part"]
-    else:
-        week  = _get_week_number()
-        idx   = (week - 1) % len(WEEKLY_SCHEDULE)
-        sched = WEEKLY_SCHEDULE[idx]
-        topic = sched["topic"]
-        part  = sched["part"]
+        if data.get("topic") in syllabus and data.get("part") in syllabus[data["topic"]]["parts"]:
+            topic = data["topic"]
+            part = data["part"]
+        else:
+            override = None
 
-    info    = SCIENCE_SYLLABUS[topic]
+    if not override:
+        week = _get_week_number()
+        sched = schedule[(week - 1) % len(schedule)]
+        topic = sched["topic"]
+        part = sched["part"]
+
+    info    = syllabus[topic]
     subtopics = info["parts"][part]
     return {
         "topic":     topic,
@@ -51,6 +66,8 @@ def _get_current_schedule() -> dict:
         "emoji":     info["emoji"],
         "subtopics": subtopics,
         "color":     SUBJECT_COLORS[info["subject"]],
+        "school_year": school_year,
+        "curriculum_stage": get_science_curriculum_stage(school_year),
         "is_friday": _is_friday(),
         "days_until_friday": _days_until_friday(),
     }
@@ -66,8 +83,8 @@ class WorksheetSubmit(BaseModel):
 # ── Public endpoints ──────────────────────────────────────────────────────────
 
 @router.get("/weekly")
-def get_weekly(current_user: dict = Depends(require_user)):
-    sched = _get_current_schedule()
+def get_weekly(current_user: dict = Depends(require_subject("science"))):
+    sched = _get_current_schedule(current_user["school_year"])
     week  = _get_week_number()
     conn  = get_connection()
 
@@ -75,22 +92,22 @@ def get_weekly(current_user: dict = Depends(require_user)):
     today = date.today().isoformat()
     lesson_today = conn.execute(
         "SELECT id, completed FROM science_lessons "
-        "WHERE user_id=? AND week_number=? AND topic=? AND part=? AND date(created_at)=?",
-        (current_user["id"], week, sched["topic"], sched["part"], today)
+        "WHERE user_id=? AND week_number=? AND school_year=? AND topic=? AND part=? AND date(created_at)=?",
+        (current_user["id"], week, sched["school_year"], sched["topic"], sched["part"], today)
     ).fetchone()
 
     # Has user done worksheet this week?
     worksheet_done = conn.execute(
         "SELECT id, xp_earned FROM science_worksheets "
-        "WHERE user_id=? AND week_number=? AND topic=? AND part=? AND completed=1",
-        (current_user["id"], week, sched["topic"], sched["part"])
+        "WHERE user_id=? AND week_number=? AND school_year=? AND topic=? AND part=? AND completed=1",
+        (current_user["id"], week, sched["school_year"], sched["topic"], sched["part"])
     ).fetchone()
 
     # How many lessons done this week?
     lessons_this_week = conn.execute(
         "SELECT COUNT(*) FROM science_lessons "
-        "WHERE user_id=? AND week_number=? AND topic=? AND completed=1",
-        (current_user["id"], week, sched["topic"])
+        "WHERE user_id=? AND week_number=? AND school_year=? AND topic=? AND completed=1",
+        (current_user["id"], week, sched["school_year"], sched["topic"])
     ).fetchone()[0]
 
     conn.close()
@@ -103,8 +120,8 @@ def get_weekly(current_user: dict = Depends(require_user)):
     }
 
 @router.post("/lesson/start")
-async def start_lesson(current_user: dict = Depends(require_user)):
-    sched = _get_current_schedule()
+async def start_lesson(current_user: dict = Depends(require_subject("science"))):
+    sched = _get_current_schedule(current_user["school_year"])
     week  = _get_week_number()
 
     if _is_friday():
@@ -114,17 +131,19 @@ async def start_lesson(current_user: dict = Depends(require_user)):
     conn = get_connection()
     lessons_done = conn.execute(
         "SELECT COUNT(*) FROM science_lessons "
-        "WHERE user_id=? AND week_number=? AND topic=? AND completed=1",
-        (current_user["id"], week, sched["topic"])
+        "WHERE user_id=? AND week_number=? AND school_year=? AND topic=? AND completed=1",
+        (current_user["id"], week, sched["school_year"], sched["topic"])
     ).fetchone()[0]
 
     subtopics = sched["subtopics"]
     subtopic  = subtopics[lessons_done % len(subtopics)]
+    school_year = current_user["school_year"]
 
     # Generate lesson content
     lesson_data = await call_llm_json(
-        system=f"""You are an enthusiastic science teacher for a UK Year 8 student (age 12-13).
-Teach the topic clearly, engagingly, and age-appropriately.
+        system=f"""You are an enthusiastic science teacher for a UK Year {school_year} student.
+Teach the topic clearly, engagingly, and age-appropriately for UK Year {school_year} ({get_science_curriculum_stage(school_year)}).
+Follow this year-specific science syllabus and do not introduce content from later years: {json.dumps(get_science_syllabus_for_year(school_year), ensure_ascii=False)}
 Return ONLY valid JSON (no markdown fences):
 {{
   "subtopic": "{subtopic}",
@@ -151,9 +170,9 @@ Use 2-4 sections. Keep language simple, fun and encouraging. Topic: {sched['topi
     )
 
     cur = conn.execute(
-        "INSERT INTO science_lessons (user_id, week_number, topic, part, subject, lesson_content, questions) "
-        "VALUES (?,?,?,?,?,?,?)",
-        (current_user["id"], week, sched["topic"], sched["part"], sched["subject"],
+        "INSERT INTO science_lessons (user_id, week_number, school_year, topic, part, subject, lesson_content, questions) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        (current_user["id"], week, school_year, sched["topic"], sched["part"], sched["subject"],
          json.dumps(lesson_data), json.dumps(lesson_data.get("questions", [])))
     )
     lesson_id = cur.lastrowid
@@ -170,7 +189,7 @@ Use 2-4 sections. Keep language simple, fun and encouraging. Topic: {sched['topi
     }
 
 @router.post("/lesson/submit")
-async def submit_lesson(req: AnswerSubmit, current_user: dict = Depends(require_user)):
+async def submit_lesson(req: AnswerSubmit, current_user: dict = Depends(require_subject("science"))):
     conn = get_connection()
     row  = conn.execute(
         "SELECT * FROM science_lessons WHERE id=? AND user_id=?",
@@ -189,7 +208,7 @@ async def submit_lesson(req: AnswerSubmit, current_user: dict = Depends(require_
     )
 
     feedback_data = await call_llm_json(
-        system=f"""You are a warm, encouraging science teacher for a UK Year 8 student.
+        system=f"""You are a warm, encouraging science teacher for a UK Year {row['school_year']} ({get_science_curriculum_stage(row['school_year'])}) student.
 The student just learned about: {row['topic']} — {row['part']}.
 Evaluate their quick-check answers. Return ONLY valid JSON:
 {{
@@ -233,15 +252,15 @@ Be kind, specific and encouraging. If wrong, explain simply without making the s
     }
 
 @router.post("/worksheet/start")
-async def start_worksheet(current_user: dict = Depends(require_user)):
-    sched = _get_current_schedule()
+async def start_worksheet(current_user: dict = Depends(require_subject("science"))):
+    sched = _get_current_schedule(current_user["school_year"])
     week  = _get_week_number()
     conn  = get_connection()
 
     # Check not already done
     existing = conn.execute(
-        "SELECT id FROM science_worksheets WHERE user_id=? AND week_number=? AND topic=? AND completed=1",
-        (current_user["id"], week, sched["topic"])
+        "SELECT id FROM science_worksheets WHERE user_id=? AND week_number=? AND school_year=? AND topic=? AND completed=1",
+        (current_user["id"], week, sched["school_year"], sched["topic"])
     ).fetchone()
     if existing:
         conn.close()
@@ -250,16 +269,19 @@ async def start_worksheet(current_user: dict = Depends(require_user)):
     # Build context from lessons done this week
     lessons = conn.execute(
         "SELECT lesson_content FROM science_lessons "
-        "WHERE user_id=? AND week_number=? AND topic=? AND completed=1",
-        (current_user["id"], week, sched["topic"])
+        "WHERE user_id=? AND week_number=? AND school_year=? AND topic=? AND completed=1",
+        (current_user["id"], week, sched["school_year"], sched["topic"])
     ).fetchall()
     lesson_context = " ".join(
         json.loads(l["lesson_content"]).get("summary", "") for l in lessons
     ) if lessons else ""
+    school_year = current_user["school_year"]
 
     questions_data = await call_llm_json(
-        system=f"""You are a science teacher creating a weekly test for a UK Year 8 student on: {sched['topic']} {sched['part']} ({sched['subject']}).
-Create exactly 15 questions: 5 easy, 5 medium, 5 hard. Age-appropriate (12-13 years).
+        system=f"""You are a science teacher creating a weekly test for a UK Year {school_year} ({get_science_curriculum_stage(school_year)}) student on: {sched['topic']} {sched['part']} ({sched['subject']}).
+Create exactly 15 questions: 5 easy, 5 medium, 5 hard. Follow this year-specific science syllabus and do not introduce content from later years: {json.dumps(get_science_syllabus_for_year(school_year), ensure_ascii=False)}
+Make the content and language age-appropriate for UK Year {school_year}.
+For Years 1-2, use very short sentences, familiar words and concrete everyday examples; do not assume fluent reading. For Years 3-6, use clear primary-school language and examples children can observe.
 Return ONLY valid JSON:
 {{
   "questions": [
@@ -276,9 +298,9 @@ All multiple choice A/B/C/D. Make them genuinely educational and fair.""",
     )
 
     cur = conn.execute(
-        "INSERT INTO science_worksheets (user_id, week_number, topic, part, subject, questions) "
-        "VALUES (?,?,?,?,?,?)",
-        (current_user["id"], week, sched["topic"], sched["part"], sched["subject"],
+        "INSERT INTO science_worksheets (user_id, week_number, school_year, topic, part, subject, questions) "
+        "VALUES (?,?,?,?,?,?,?)",
+        (current_user["id"], week, school_year, sched["topic"], sched["part"], sched["subject"],
          json.dumps(questions_data["questions"]))
     )
     ws_id = cur.lastrowid
@@ -296,7 +318,7 @@ All multiple choice A/B/C/D. Make them genuinely educational and fair.""",
     }
 
 @router.post("/worksheet/submit")
-async def submit_worksheet(req: WorksheetSubmit, current_user: dict = Depends(require_user)):
+async def submit_worksheet(req: WorksheetSubmit, current_user: dict = Depends(require_subject("science"))):
     conn = get_connection()
     row  = conn.execute(
         "SELECT * FROM science_worksheets WHERE id=? AND user_id=?",
@@ -393,59 +415,75 @@ Be generous but fair. Bonus for particularly impressive answers on hard question
 # ── Admin override ────────────────────────────────────────────────────────────
 
 @router.get("/admin/schedule")
-def get_schedule(admin=Depends(require_admin)):
+def get_schedule(
+    school_year: int = Query(default=8, ge=1, le=13),
+    admin=Depends(require_admin)
+):
+    syllabus = get_science_syllabus_for_year(school_year)
+    schedule = get_science_schedule_for_year(school_year)
     conn     = get_connection()
-    override = conn.execute("SELECT value FROM settings WHERE key='science_topic'").fetchone()
+    override = conn.execute(
+        "SELECT value FROM settings WHERE key=?", (_science_override_key(school_year),)
+    ).fetchone()
+    if not override and school_year == 8:
+        override = conn.execute("SELECT value FROM settings WHERE key='science_topic'").fetchone()
     conn.close()
 
     week = _get_week_number()
-    idx  = (week - 1) % len(WEEKLY_SCHEDULE)
-    auto = WEEKLY_SCHEDULE[idx]
+    auto = schedule[(week - 1) % len(schedule)]
 
     all_options = []
-    for entry in WEEKLY_SCHEDULE:
-        info = SCIENCE_SYLLABUS[entry["topic"]]
-        all_options.append({
-            "topic":   entry["topic"],
-            "part":    entry["part"],
-            "subject": info["subject"],
-            "emoji":   info["emoji"],
-        })
+    for entry in schedule:
+        info = syllabus[entry["topic"]]
+        all_options.append({**entry, "subject": info["subject"], "emoji": info["emoji"]})
 
     current_override = json.loads(override["value"]) if override else None
+    if current_override and (
+        current_override.get("topic") not in syllabus
+        or current_override.get("part") not in syllabus.get(current_override.get("topic"), {}).get("parts", {})
+    ):
+        current_override = None
     return {
         "auto":             auto,
         "current_override": current_override,
-        "is_override":      override is not None,
+        "is_override":      current_override is not None,
         "all_options":      all_options,
         "week":             week,
+        "school_year":      school_year,
+        "curriculum_stage": get_science_curriculum_stage(school_year),
     }
 
 class ScienceOverride(BaseModel):
     topic: Optional[str] = None
     part:  Optional[str] = None
+    school_year: int = Field(default=8, ge=1, le=13)
 
 @router.post("/admin/schedule")
 def set_schedule(body: ScienceOverride, admin=Depends(require_admin)):
+    year = body.school_year
+    key = _science_override_key(year)
+    syllabus = get_science_syllabus_for_year(year)
     conn = get_connection()
     if body.topic is None:
-        conn.execute("DELETE FROM settings WHERE key='science_topic'")
+        conn.execute("DELETE FROM settings WHERE key=?", (key,))
+        if year == 8:
+            conn.execute("DELETE FROM settings WHERE key='science_topic'")
         conn.commit()
         conn.close()
         return {"message": "Science topic reset to auto-rotation"}
 
-    if body.topic not in SCIENCE_SYLLABUS:
+    if body.topic not in syllabus:
         conn.close()
-        raise HTTPException(400, f"Unknown topic: {body.topic}")
-    if body.part not in ("Part 1", "Part 2"):
+        raise HTTPException(400, f"Unknown topic for UK Year {year}: {body.topic}")
+    if body.part not in syllabus[body.topic]["parts"]:
         conn.close()
-        raise HTTPException(400, "Part must be 'Part 1' or 'Part 2'")
+        raise HTTPException(400, f"Unknown part for topic {body.topic}")
 
     value = json.dumps({"topic": body.topic, "part": body.part})
     conn.execute(
-        "INSERT INTO settings (key, value) VALUES ('science_topic', ?) "
+        "INSERT INTO settings (key, value) VALUES (?, ?) "
         "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        (value,)
+        (key, value)
     )
     conn.commit()
     conn.close()

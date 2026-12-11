@@ -12,6 +12,7 @@ export default function MathsWorld() {
   const [dailyDone, setDailyDone]   = useState(false)
   const [bossDone, setBossDone]     = useState(false)
   const [bossTheme, setBossTheme]   = useState('')
+  const [schoolYear, setSchoolYear] = useState(8)
   const [session, setSession]       = useState<SessionConfig | null>(null)
   const [selTopic, setSelTopic]     = useState('')
   const [selDiff, setSelDiff]       = useState('medium')
@@ -21,6 +22,7 @@ export default function MathsWorld() {
     Promise.all([getMathsSyllabus(), getDailyStatus(), getBossStatus(), getMathsTheme()])
       .then(([t, d, b, wt]) => {
         setTopics(t.topics)
+        setSchoolYear(t.school_year)
         setSelTopic(t.topics[0])
         setDailyDone(d.completed_today)
         setBossDone(b.completed_this_week)
@@ -72,7 +74,7 @@ export default function MathsWorld() {
           MATHS WORLD
         </div>
         <div style={{ fontFamily: '"Rajdhani"', color: '#8888aa', fontSize: 16 }}>
-          UK Year 8 Curriculum — Challenges, Deep Dives & Boss Fights
+          UK Year {schoolYear} Curriculum — Challenges, Deep Dives & Boss Fights
         </div>
       </div>
 
@@ -91,7 +93,7 @@ export default function MathsWorld() {
             10 mixed questions · Resets daily
           </div>
           <div style={{ fontFamily: '"Exo 2"', color: '#c8c8e8', fontSize: 13, lineHeight: 1.6, marginBottom: 12 }}>
-            Mixed topics from the Year 8 curriculum. 10 XP per correct answer, +20 bonus for perfect score!
+            Mixed topics from the Year {schoolYear} curriculum. 10 XP per correct answer, +20 bonus for perfect score!
           </div>
           <div style={{ marginBottom: 12 }}>
             <div style={{ fontFamily: '"Rajdhani"', fontWeight: 700, color: '#ffd700', fontSize: 14 }}>
@@ -208,7 +210,7 @@ export default function MathsWorld() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {[
                 { key: 'easy',   label: '🟢 Easy',   color: '#39ff14', desc: 'Straightforward questions' },
-                { key: 'medium', label: '🟡 Medium', color: '#ffd700', desc: 'Standard Year 8 level' },
+                { key: 'medium', label: '🟡 Medium', color: '#ffd700', desc: `Standard Year ${schoolYear} level` },
                 { key: 'hard',   label: '🔴 Hard',   color: '#ff2d78', desc: 'Challenging — push yourself!' },
               ].map(d => (
                 <button

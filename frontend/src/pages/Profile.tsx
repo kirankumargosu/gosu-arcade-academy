@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useProgress } from '../hooks/useProgress'
-import { getHistory } from '../api'
+import { getHistory, getStudentProfile } from '../api'
 import type { BadgeDef } from '../types'
 
 interface History {
@@ -14,9 +14,16 @@ export default function Profile() {
   const { progress } = useProgress()
   const [history, setHistory] = useState<History | null>(null)
   const [activeTab, setActiveTab] = useState<'badges' | 'history'>('badges')
+  const [schoolYear, setSchoolYear] = useState<number | null>(null)
+  const [profileLoading, setProfileLoading] = useState(true)
+  const [profileMessage, setProfileMessage] = useState('')
 
   useEffect(() => {
     getHistory().then(setHistory).catch(() => {})
+    getStudentProfile()
+      .then(profile => setSchoolYear(profile.school_year))
+      .catch(() => setProfileMessage('Could not load your profile. Please refresh and try again.'))
+      .finally(() => setProfileLoading(false))
   }, [])
 
   if (!progress) return null
@@ -114,6 +121,20 @@ export default function Profile() {
           ))}
         </div>
       </div>
+
+      <section className="arcade-card" style={{ padding: '1.25rem', marginBottom: '1.5rem' }}>
+        <div style={{ fontFamily: '"Press Start 2P"', fontSize: 9, color: '#00f5ff', marginBottom: 10 }}>
+          STUDENT PROFILE
+        </div>
+        <div style={{ fontFamily: '"Exo 2"', color: '#8888aa', fontSize: 13 }}>
+          UK school year: {profileLoading ? 'Loading…' : schoolYear === null ? 'Unavailable' : `Year ${schoolYear}`}
+        </div>
+        {profileMessage && (
+          <div role="status" style={{ color: '#ff2d78', fontFamily: '"Exo 2"', fontSize: 13, marginTop: 10 }}>
+            {profileMessage}
+          </div>
+        )}
+      </section>
 
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 4, marginBottom: '1.25rem' }}>
